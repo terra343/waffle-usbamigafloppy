@@ -5,7 +5,7 @@ obj = $(src:.c=.o)
 dep = $(obj:.o=.d)
 bin = amigafloppy
 
-CFLAGS = -pedantic -Wall -g -Isrc
+CFLAGS = -Wall -O3 -Isrc -std=gnu99
 
 $(bin): $(obj)
 	$(CC) -o $@ $(obj) $(LDFLAGS)
