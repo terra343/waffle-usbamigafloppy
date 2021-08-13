@@ -1,6 +1,7 @@
 /*
 amigafloppy - driver for the USB floppy controller for amiga disks
 Copyright (C) 2018  John Tsiombikas <nuclear@member.fsf.org>
+Adapted for WAFFLE by Gianluca Renzi <icjtqr@gmail.com>
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
