@@ -148,17 +148,12 @@ int ser_wait(int fd, long msec)
 
 int ser_write(int fd, const void *buf, int count)
 {
-	int i;
-	unsigned char *ptr = (unsigned char *) buf;
 	return write(fd, buf, count);
 }
 
 int ser_read(int fd, void *buf, int count)
 {
-	int i, retval;
-	unsigned char *ptr = (unsigned char *) buf;
-	retval = read(fd, buf, count);
-	return rval;
+	return read(fd, buf, count);
 }
 
 void ser_printf(int fd, const char *fmt, ...)
