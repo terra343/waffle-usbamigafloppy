@@ -88,6 +88,14 @@ int init_options(int argc, char **argv)
 					opt.verbose = 0;
 					break;
 
+				case 'V':
+					opt.verbose = strtoul(argv[++i], &endp, 10);
+					if (endp == argv[i] || opt.verbose < 0) {
+						fprintf(stderr, "-V must be followed by the debuglevel\n");
+						return -1;
+					}
+					break;
+
 				case 'b':
 					opt.baudrate = strtoul(argv[++i], NULL, 10);
 					break;
