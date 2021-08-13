@@ -84,7 +84,7 @@ int init_device(const char *devname, int baudrate)
 		return -1;
 	}
 	if(opt.verbose) {
-		printf("Firmware version: %d.%d\n", major, minor);
+		DBG_I("Firmware version: %d.%d\n", major, minor);
 	}
 
 	return dev_fd;
@@ -98,19 +98,19 @@ void shutdown_device(void)
 int wait_response(void)
 {
 	char res;
-	printf("WAIT\n");
+	DBG_N("WAIT\n");
 
 	if(dev_fd < 0) return -1;
 
 	if(!ser_wait(dev_fd, TIMEOUT_MSEC)) {
-		fprintf(stderr, "timeout while waiting for response from device\n");
+		DBG_E("timeout while waiting for response from device\n");
 		return -1;
 	}
 	if(ser_read(dev_fd, &res, 1) != 1) {
-		fprintf(stderr, "failed to read response from device\n");
+		DBG_E("failed to read response from device\n");
 		return -1;
 	}
-	printf("WAIT RETURNS: %d\n", res == '1' ? 1 : 0);
+	DBG_N("WAIT RETURNS: %d\n", res == '1' ? 1 : 0);
 	return res == '1' ? 1 : 0;
 }
 
@@ -119,7 +119,7 @@ static int command(char c)
 	if(dev_fd < 0) return -1;
 
 	if(ser_write(dev_fd, &c, 1) != 1) {
-		fprintf(stderr, "failed to send command to the device\n");
+		DBG_E("failed to send command to the device\n");
 		return -1;
 	}
 	return wait_response();
@@ -134,12 +134,17 @@ int get_fw_version(int *major, int *minor)
 	}
 
 	if(ser_read(dev_fd, buf, 4) != 4) {
-		fprintf(stderr, "failed to read firmware version\n");
+		DBG_E("failed to read firmware version\n");
 	}
 
-	if(sscanf(buf, "V%d.%d", major, minor) != 2) {
-		fprintf(stderr, "got malformed response to version command\n");
-		return -1;
+	if( sscanf(buf, "V%d.%d", major, minor) != 2 )
+	{
+		if (sscanf(buf, "V%d,%d", major, minor) != 2 ) {
+			DBG_E("got malformed response to version command\n");
+			return -1;
+		} else {
+			DBG_I("Extended Version\n");
+		}
 	}
 	return 0;
 }
@@ -147,7 +152,7 @@ int get_fw_version(int *major, int *minor)
 int begin_read(void)
 {
 	if(command('+') <= 0) {
-		fprintf(stderr, "begin_read failed\n");
+		DBG_E("begin_read failed\n");
 		return -1;
 	}
 	return 0;
@@ -156,7 +161,7 @@ int begin_read(void)
 int begin_write(void)
 {
 	if(command('~') <= 0) {
-		fprintf(stderr, "begin_write failed\n");
+		DBG_E("begin_write failed\n");
 		return -1;
 	}
 	return 0;
@@ -165,7 +170,7 @@ int begin_write(void)
 int end_access(void)
 {
 	if(command('-') <= 0) {
-		fprintf(stderr, "end_access failed\n");
+		DBG_E("end_access failed\n");
 		return -1;
 	}
 	return 0;
@@ -174,7 +179,7 @@ int end_access(void)
 int select_head(int s)
 {
 	if(command(s ? '[' : ']') <= 0) {
-		fprintf(stderr, "select_head(%d) failed\n", s);
+		DBG_E("select_head(%d) failed\n", s);
 		return -1;
 	}
 	return 0;
@@ -185,7 +190,7 @@ int move_head(int track)
 	char buf[4];
 
 	if(track > 99) {
-		fprintf(stderr, "move_head(%d): invalid track number\n", track);
+		DBG_E("move_head(%d): invalid track number\n", track);
 		return -1;
 	}
 
@@ -204,7 +209,12 @@ int read_track(unsigned char *resbuf)
 	char waitidx = 0;
 	int i, sz, rdbytes, total_read = 0;
 	struct sector_node *slist;
+	static int retry = -1;
 
+	if (retry == -1 )
+		retry = opt.retries;
+
+	DBG_N("read_track() Called -- Retry: %d\n", retry);
 	if(command('<') <= 0) {
 		return -1;
 	}
@@ -214,12 +224,12 @@ int read_track(unsigned char *resbuf)
 
 	while(total_read < TRACK_SIZE) {
 		if(!ser_wait(dev_fd, TIMEOUT_MSEC)) {
-			fprintf(stderr, "timeout while reading track\n");
+			DBG_E("timeout while reading track\n");
 			return -1;
 		}
 		sz = TRACK_SIZE - total_read;
 		if((rdbytes = ser_read(dev_fd, ptr, sz)) <= 0) {
-			fprintf(stderr, "failed to read track\n");
+			DBG_E("failed to read track\n");
 			return -1;
 		}
 
@@ -231,16 +241,29 @@ int read_track(unsigned char *resbuf)
 		}
 	}
 
+	if (opt.verbose >= DBG_NOISY)
+		debug_print(buf,  total_read);
+
 	total_read = uncompress(resbuf, buf, total_read);
 
 	/* move uncompressed data back to the temporary buffer */
 	memcpy(buf, resbuf, total_read);
 
 	if(align_track(buf, total_read) == -1) {
+		retry--;
+		if (retry > 1) {
+			DBG_V("align_track() fails. Retry\n");
+			return read_track(resbuf);
+		}
 		return -1;
 	}
 
 	if(!(slist = find_sectors(buf, total_read))) {
+		retry--;
+		if (retry > 1) {
+			DBG_V("find_sectors() failed. Retry\n");
+			return read_track(resbuf);
+		} 
 		return -1;
 	}
 
@@ -255,7 +278,12 @@ int read_track(unsigned char *resbuf)
 
 				sum = checksum(ptr, 512);
 				if(sum != ntohl(sec->hdr.data_sum)) {
-					fprintf(stderr, "Track %d, sector %d data checksum error\n", sec->hdr.track, sec->hdr.sector);
+					DBG_V("Track %d, sector %d data checksum error\n", sec->hdr.track, sec->hdr.sector);
+					retry--;
+					if (retry > 1) {
+						DBG_V("Retry-read\n");
+						return read_track(resbuf);
+					}
 					return -1;
 				}
 
@@ -266,11 +294,17 @@ int read_track(unsigned char *resbuf)
 		}
 
 		if(!sec) {
-			fprintf(stderr, "\nread_track: failed to find sector %d\n", i);
+			DBG_V("\nread_track: failed to find sector %d\n", i);
+			retry--;
+			if (retry > 1) {
+				DBG_V("Retry-read\n");
+				return read_track(resbuf);
+			}
 			return -1;
 		}
 	}
 
+	retry = opt.retries;
 	return 0;
 }
 
@@ -361,12 +395,12 @@ static int align_track(unsigned char *buf, int size)
 end_search:
 
 	if(shift == -1) {
-		fprintf(stderr, "failed to locate sector start marker\n");
+		DBG_V("failed to locate sector start marker\n");
 		return -1;
 	}
 
 	offset = ptr - buf;
-	/*printf("align_track: offset %d bytes and %d bits\n", offset, shift);*/
+	DBG_N("align_track: offset %d bytes and %d bits\n", offset, shift);
 	copy_bits(buf, ptr, size - offset - (shift ? 1 : 0), shift);
 
 	return 0;
@@ -382,7 +416,7 @@ struct sector_node *find_sectors(unsigned char *buf, int size)
 	while(ptr - buf < size && nfound < SECTORS_PER_TRACK) {
 		if(check_magic(ptr)) {
 			if(!(node = malloc(sizeof *node))) {
-				fprintf(stderr, "failed to allocate memory for sector list\n");
+				DBG_E("failed to allocate memory for sector list\n");
 				goto err;
 			}
 			decode_mfm((unsigned char*)&node->hdr.fmt, ptr + MFM_HDR_FMT_OFFSET, 4);
@@ -395,8 +429,8 @@ struct sector_node *find_sectors(unsigned char *buf, int size)
 			/* verify header checksum */
 			sum = checksum(&node->hdr.fmt, 20);
 			if(sum != ntohl(node->hdr.hdr_sum)) {
-				fprintf(stderr, "Track %d, sector %d header checksum error\n", node->hdr.track, node->hdr.sector);
-				fprintf(stderr, "  calculated: %lu, on disk: %lu\n", (unsigned long)sum, (unsigned long)ntohl(node->hdr.hdr_sum));
+				DBG_V("Track %d, sector %d header checksum error\n", node->hdr.track, node->hdr.sector);
+				DBG_V("  calculated: %lu, on disk: %lu\n", (unsigned long)sum, (unsigned long)ntohl(node->hdr.hdr_sum));
 				goto err;
 			}
 
@@ -414,7 +448,7 @@ struct sector_node *find_sectors(unsigned char *buf, int size)
 	}
 
 	if(nfound < SECTORS_PER_TRACK) {
-		fprintf(stderr, "error while reading track: found only %d sectors\n", nfound);
+		DBG_E("reading track: found only %d sectors\n", nfound);
 		goto err;
 	}
 
