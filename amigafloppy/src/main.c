@@ -31,12 +31,13 @@ int main(int argc, char **argv)
 {
 	int i, j, num_tries, res, status = 1;
 	unsigned char buf[TRACK_SIZE];
+	opt_t opt;
 
-	if(init_options(argc, argv) == -1) {
+	if(init_options(argc, argv, &opt) == -1) {
 		return 1;
 	}
 
-	if(init_device(opt.devfile, opt.baudrate) == -1) {
+	if(init_device(opt.devfile, opt.baudrate, &opt) == -1) {
 		return 1;
 	}
 
@@ -52,7 +53,7 @@ int main(int argc, char **argv)
 			select_head(j);
 
 			num_tries = opt.retries;
-			while((res = read_track(buf)) == -1 && num_tries-- > 0);
+			while((res = read_track(buf, &opt)) == -1 && num_tries-- > 0);
 			if(res == -1) {
 				fprintf(stderr, "failed to read track %d side %d\n", i, j);
 				goto done;
@@ -77,6 +78,7 @@ done:
 	if(status != 0) {
 		remove(opt.fname);
 	}
+
 	return status;
 }
 

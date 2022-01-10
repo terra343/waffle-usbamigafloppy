@@ -18,7 +18,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #ifndef DEV_H_
 #define DEV_H_
 
-int init_device(const char *devname, int baudrate);
+#include "opt.h"
+
+int init_device(const char *devname, int baudrate, opt_t *opt);
 void shutdown_device(void);
 
 /* returns non-zero for success, zero for failure, and -1 on comm. error */
@@ -33,6 +35,6 @@ int end_access(void);
 int select_head(int s);
 int move_head(int track);
 
-int read_track(unsigned char *buf);
+int read_track(unsigned char *buf, opt_t *opt);
 
 #endif	/* DEV_H_ */

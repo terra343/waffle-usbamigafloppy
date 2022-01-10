@@ -27,6 +27,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "serial.h"
 #include "opt.h"
 
+static int debuglevel = DBG_INFO;
+
 #ifdef __GNUC__
 #define PACKED	__attribute__ ((packed))
 #else
@@ -69,7 +71,7 @@ static uint32_t checksum(void *buf, int size);
 
 static int dev_fd = -1;
 
-int init_device(const char *devname, int baudrate)
+int init_device(const char *devname, int baudrate, opt_t *opt)
 {
 	int major, minor;
 
@@ -83,7 +85,7 @@ int init_device(const char *devname, int baudrate)
 		dev_fd = -1;
 		return -1;
 	}
-	if(opt.verbose) {
+	if(opt->verbose) {
 		DBG_I("Firmware version: %d.%d\n", major, minor);
 	}
 
@@ -203,7 +205,7 @@ int move_head(int track)
 	return wait_response();
 }
 
-int read_track(unsigned char *resbuf)
+int read_track(unsigned char *resbuf, opt_t *opt)
 {
 	unsigned char *ptr, buf[TRACK_SIZE];
 	char waitidx = 0;
@@ -212,7 +214,7 @@ int read_track(unsigned char *resbuf)
 	static int retry = -1;
 
 	if (retry == -1 )
-		retry = opt.retries;
+		retry = opt->retries;
 
 	DBG_N("read_track() Called -- Retry: %d\n", retry);
 	if(command('<') <= 0) {
@@ -224,7 +226,7 @@ int read_track(unsigned char *resbuf)
 
 	while(total_read < TRACK_SIZE) {
 		if(!ser_wait(dev_fd, TIMEOUT_MSEC)) {
-			DBG_E("timeout while reading track\n");
+			DBG_N("timeout while reading track\n");
 			return -1;
 		}
 		sz = TRACK_SIZE - total_read;
@@ -241,7 +243,7 @@ int read_track(unsigned char *resbuf)
 		}
 	}
 
-	if (opt.verbose >= DBG_NOISY)
+	if (opt->verbose >= DBG_NOISY)
 		debug_print(buf,  total_read);
 
 	total_read = uncompress(resbuf, buf, total_read);
@@ -253,7 +255,7 @@ int read_track(unsigned char *resbuf)
 		retry--;
 		if (retry > 1) {
 			DBG_V("align_track() fails. Retry\n");
-			return read_track(resbuf);
+			return read_track(resbuf, opt);
 		}
 		return -1;
 	}
@@ -262,7 +264,7 @@ int read_track(unsigned char *resbuf)
 		retry--;
 		if (retry > 1) {
 			DBG_V("find_sectors() failed. Retry\n");
-			return read_track(resbuf);
+			return read_track(resbuf, opt);
 		} 
 		return -1;
 	}
@@ -282,7 +284,7 @@ int read_track(unsigned char *resbuf)
 					retry--;
 					if (retry > 1) {
 						DBG_V("Retry-read\n");
-						return read_track(resbuf);
+						return read_track(resbuf, opt);
 					}
 					return -1;
 				}
@@ -298,13 +300,13 @@ int read_track(unsigned char *resbuf)
 			retry--;
 			if (retry > 1) {
 				DBG_V("Retry-read\n");
-				return read_track(resbuf);
+				return read_track(resbuf, opt);
 			}
 			return -1;
 		}
 	}
 
-	retry = opt.retries;
+	retry = opt->retries;
 	return 0;
 }
 
@@ -448,7 +450,7 @@ struct sector_node *find_sectors(unsigned char *buf, int size)
 	}
 
 	if(nfound < SECTORS_PER_TRACK) {
-		DBG_E("reading track: found only %d sectors\n", nfound);
+		DBG_V("reading track: found only %d sectors\n", nfound);
 		goto err;
 	}
 

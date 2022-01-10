@@ -168,7 +168,7 @@ void ser_printf(int fd, const char *fmt, ...)
 char *ser_getline(int fd, char *buf, int bsz)
 {
 	static char linebuf[512];
-	static int widx;
+	static int widx = 0;
 	int i, rd, size, offs;
 
 	size = sizeof linebuf - widx;

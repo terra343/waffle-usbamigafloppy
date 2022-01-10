@@ -21,7 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <stdio.h>
 #include <stdlib.h>
 
-struct options {
+typedef struct {
 	char *fname;
 	char *devfile;
 	int verify;
@@ -29,9 +29,9 @@ struct options {
 	int verbose;
 	int retries;
 	int baudrate;
-} opt;
+} opt_t;
 
-int init_options(int argc, char **argv);
+int init_options(int argc, char **argv, opt_t *opt);
 
 /* ANSI Eye-Candy ;-) */
 #define ANSI_RED    "\x1b[31m"
@@ -61,7 +61,7 @@ int init_options(int argc, char **argv);
 	}
 
 #define DBG_N(fmt, args...) \
-  { if (opt.verbose >= DBG_NOISY) {\
+  { if (debuglevel >= DBG_NOISY) {\
 		printf(ANSI_YELLOW); \
 		printRaw("NOISY", fmt,## args); \
 		printf(ANSI_RESET); \
@@ -69,7 +69,7 @@ int init_options(int argc, char **argv);
   }
 
 #define DBG_V(fmt, args...) \
-  { if (opt.verbose >= DBG_VERBOSE) {\
+  { if (debuglevel >= DBG_VERBOSE) {\
 		printf(ANSI_BLUE); \
 		printRaw("VERBOSE", fmt,## args); \
 		printf(ANSI_RESET); \
@@ -77,7 +77,7 @@ int init_options(int argc, char **argv);
   }
 
 #define DBG_I(fmt, args...) \
-  { if (opt.verbose >= DBG_INFO) {\
+  { if (debuglevel >= DBG_INFO) {\
 		printf(ANSI_GREEN); \
 		printRaw("INFO", fmt,## args); \
 		printf(ANSI_RESET); \

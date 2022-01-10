@@ -25,7 +25,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "opt.h"
 
 static void print_usage(const char *argv0);
-static int load_config(void);
+static int load_config(opt_t *opt);
 static char *skip_wspace(char *s);
 static char *cleanstr(char *s);
 static int strbool(char *s);
@@ -41,63 +41,63 @@ static int strbool(char *s);
 #define RETRIES_DEFAULT	5
 
 
-int init_options(int argc, char **argv)
+int init_options(int argc, char **argv, opt_t *opt)
 {
 	int i, num;
 	char *endp;
 	static char devbuf[16];
 
-	opt.devfile = DEV_DEFAULT;
-	opt.verbose = 1;
-	opt.retries = RETRIES_DEFAULT;
-	opt.baudrate = 2000000;
+	opt->devfile = DEV_DEFAULT;
+	opt->verbose = 1;
+	opt->retries = RETRIES_DEFAULT;
+	opt->baudrate = 2000000;
 
-	load_config();
+	load_config(opt);
 
 	for(i=1; i<argc; i++) {
 		if(argv[i][0] == '-') {
 			if(argv[i][2] == 0) {
 				switch(argv[i][1]) {
 				case 'w':
-					opt.write_disk = 1;
+					opt->write_disk = 1;
 					break;
 
 				case 'v':
-					opt.verify = 1;
+					opt->verify = 1;
 					break;
 
 				case 'd':
 					num = strtol(argv[++i], &endp, 10);
 					if(endp == argv[i]) {
-						opt.devfile = argv[i];
+						opt->devfile = argv[i];
 					} else {
 						sprintf(devbuf, DEVFILE_FMT, num);
-						opt.devfile = devbuf;
+						opt->devfile = devbuf;
 					}
 					break;
 
 				case 'r':
-					opt.retries = strtol(argv[++i], &endp, 10);
-					if(endp == argv[i] || opt.retries < 0) {
+					opt->retries = strtol(argv[++i], &endp, 10);
+					if(endp == argv[i] || opt->retries < 0) {
 						fprintf(stderr, "-r must be followed by the number of retries\n");
 						return -1;
 					}
 					break;
 
 				case 's':
-					opt.verbose = 0;
+					opt->verbose = 0;
 					break;
 
 				case 'V':
-					opt.verbose = strtoul(argv[++i], &endp, 10);
-					if (endp == argv[i] || opt.verbose < 0) {
+					opt->verbose = strtoul(argv[++i], &endp, 10);
+					if (endp == argv[i] || opt->verbose < 0) {
 						fprintf(stderr, "-V must be followed by the debuglevel\n");
 						return -1;
 					}
 					break;
 
 				case 'b':
-					opt.baudrate = strtoul(argv[++i], NULL, 10);
+					opt->baudrate = strtoul(argv[++i], NULL, 10);
 					break;
 
 				case 'h':
@@ -116,16 +116,16 @@ int init_options(int argc, char **argv)
 			}
 
 		} else {
-			if(opt.fname) {
+			if(opt->fname) {
 				fprintf(stderr, "unexpected argument: %s\n\n", argv[i]);
 				print_usage(argv[0]);
 				return -1;
 			}
-			opt.fname = argv[i];
+			opt->fname = argv[i];
 		}
 	}
 
-	if(!opt.fname) {
+	if(!opt->fname) {
 		fprintf(stderr, "you need to specify the ADF image filename\n");
 		return -1;
 	}
@@ -147,7 +147,7 @@ static void print_usage(const char *argv0)
 }
 
 
-static int load_config(void)
+static int load_config(opt_t *opt)
 {
 	FILE *fp;
 	int val;
@@ -193,14 +193,14 @@ static int load_config(void)
 				fprintf(stderr, "config file: %s: verify must be followed by a boolean value (found: %s)\n", fname, valstr);
 				continue;
 			}
-			opt.verify = val;
+			opt->verify = val;
 
 		} else if(strcasecmp(line, "device") == 0) {
-			if(!(opt.devfile = malloc(strlen(valstr) + 1))) {
+			if(!(opt->devfile = malloc(strlen(valstr) + 1))) {
 				fprintf(stderr, "failed to allocate device filename buffer (%s)\n", valstr);
 				abort();
 			}
-			strcpy(opt.devfile, valstr);
+			strcpy(opt->devfile, valstr);
 
 		} else {
 			fprintf(stderr, "config file: %s: invalid option: %s\n", fname, line);
